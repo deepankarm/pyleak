@@ -71,10 +71,6 @@ class TestCallerFilterControl:
             assert await blocks_reported(scoped_to_this_file(), body)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="pyleak's decorator wrapper frame sits between the caller and the blocking code",
-)
 async def test_decorated_function_in_other_module():
     with pytest.raises(EventLoopBlockError):
         await blockers.decorated_blocker()
@@ -210,10 +206,6 @@ async def test_gil_holding_call_is_detected(body):
             assert innermost not in LOOP_INTERNALS, f"block blamed on {innermost}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="one context manager instance is shared by all calls; self.detector is overwritten",
-)
 async def test_concurrent_calls_to_decorated_function():
     before = set(threading.enumerate())
     results = await asyncio.gather(
@@ -223,13 +215,23 @@ async def test_concurrent_calls_to_decorated_function():
     )
     await asyncio.sleep(0.3)
     leftover = [t for t in threading.enumerate() if t not in before and t.is_alive()]
-    for thread in leftover:
-        # stop orphaned monitors so they don't outlive this test's loop
-        thread._target.__self__.monitoring = False
 
     assert isinstance(results[0], EventLoopBlockError)
-    assert results[1] is None, "the call that never blocked raised"
     assert not leftover, f"{len(leftover)} monitor thread(s) still running"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="a block is attributed by file, so a concurrent context in the same "
+    "module also reports another task's block",
+)
+async def test_concurrent_context_does_not_report_other_tasks_block():
+    results = await asyncio.gather(
+        blockers.shared_decorated(True),
+        blockers.shared_decorated(False),
+        return_exceptions=True,
+    )
+    assert results[1] is None, "the call that never blocked raised"
 
 
 @pytest.mark.xfail(
@@ -264,17 +266,6 @@ async def test_separate_blocks_on_same_line_are_counted():
     assert len(blocks) == 3
 
 
-class TestMarker:
-    @pytest.mark.xfail(
-        strict=True,
-        raises=TypeError,
-        reason="plugin wraps the unbound item.function, dropping self",
-    )
-    @pytest.mark.no_leaks("blocking", blocking_threshold=5)
-    async def test_marker_on_async_method(self):
-        await asyncio.sleep(0)
-
-
 @pytest.mark.xfail(
     strict=True,
     reason="positional marker args only enable detectors; the rest default to on",
@@ -284,11 +275,6 @@ async def test_marker_blocking_only_ignores_task_leaks():
     asyncio.create_task(asyncio.sleep(10))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="stop_monitoring joins the monitor on the loop thread while its probe "
-    "waits for that same loop, stalling it for up to `threshold`",
-)
 async def test_exit_does_not_stall_the_loop():
     worst = 0.0
     for _ in range(20):

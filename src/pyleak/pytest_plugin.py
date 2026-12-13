@@ -57,6 +57,8 @@ def pytest_runtest_call(item: pytest.Function):
 
     is_async = inspect.iscoroutinefunction(item.function)
     original_func = item.function
+    if getattr(item, "instance", None) is not None:
+        original_func = original_func.__get__(item.instance)
     caller_context = CallerContext(
         filename=item.fspath.strpath, name=item.name, lineno=None
     )

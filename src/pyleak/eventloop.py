@@ -7,6 +7,7 @@ and capture stack traces showing exactly what's blocking.
 
 from __future__ import annotations
 
+import dataclasses
 import inspect
 import logging
 import os
@@ -118,6 +119,8 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
         self.schedule_callback = schedule_callback
 
         self.monitoring = False
+        self._stop_event = threading.Event()
+        self._pending_probe: Optional[Future] = None
         self.threshold_multiplier = 1
         self.block_count = 0
         self.total_blocked_time = 0.0
@@ -208,6 +211,12 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
     def stop_monitoring(self):
         """Stop monitoring the event loop."""
         self.monitoring = False
+        self._stop_event.set()
+        # The pending probe can only resolve on this (now busy) loop thread, so
+        # cancel it rather than let the join below wait out its timeout.
+        probe = self._pending_probe
+        if probe is not None:
+            probe.cancel()
         if self.monitor_thread:
             self.monitor_thread.join(timeout=self.threshold)
             if self.monitor_thread.exception:
@@ -224,8 +233,17 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
         while self.monitoring:
             start_time = time.time()
             future = Future[float]()
+            self._pending_probe = future
+            if not self.monitoring:
+                break
             try:
                 self.schedule_callback(self._set_future_result, future)
+            except RuntimeError as e:
+                # The loop is closed (asyncio) or the run has finished (trio's
+                # RunFinishedError subclasses RuntimeError): nothing left to watch.
+                self.logger.debug(f"Event loop monitoring stopped: {e}")
+                break
+            try:
                 future.result(timeout=self.threshold * self.threshold_multiplier)
                 response_time = time.time() - start_time
                 if response_time > self.threshold:
@@ -244,7 +262,7 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
             except Exception as e:
                 self.logger.error(f"Event loop monitoring error: {e}", exc_info=True)
 
-            time.sleep(self.check_interval)
+            self._stop_event.wait(self.check_interval)
 
     def _add_block(
         self,
@@ -368,12 +386,34 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
         self.threshold = threshold
         self.check_interval = check_interval
         self.caller_context = caller_context
+        self._decorated_file: str | None = None
 
     def _get_caller_context(self) -> CallerContext:
         """Get the caller context."""
         if self.caller_context and self.caller_context.files:
-            return self.caller_context
-        return find_my_caller()
+            context = self.caller_context
+        else:
+            context = find_my_caller()
+        if self._decorated_file and context.files:
+            # The decorator's wrapper frame sits between the caller and the
+            # decorated function, so the function's own file must count too.
+            context = dataclasses.replace(
+                context, files=context.files | {self._decorated_file}
+            )
+        return context
+
+    def _for_decorated_call(self, func) -> _EventLoopBlockContextManager:
+        """Fresh instance per call, so concurrent calls don't share a detector."""
+        cm = _EventLoopBlockContextManager(
+            action=self.action,
+            logger=self.logger,
+            threshold=self.threshold,
+            check_interval=self.check_interval,
+            caller_context=self.caller_context,
+        )
+        code = getattr(func, "__code__", None)
+        cm._decorated_file = code.co_filename if code else None
+        return cm
 
     def _create_detector(
         self, caller_context: CallerContext
@@ -448,7 +488,9 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
 
         @functools.wraps(func)
         async def wrapper(*args, **kwargs):
-            async with self:
+            cm = self._for_decorated_call(func)
+            async with cm:
+                self.detector = cm.detector  # keep `.detector` readable as before
                 return await func(*args, **kwargs)
 
         return wrapper
