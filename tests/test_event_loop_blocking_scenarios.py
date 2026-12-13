@@ -1,7 +1,4 @@
-"""Known cases where no_event_loop_blocking misses or misreports a block.
-
-Each xfail is strict: once a fix makes the case pass, remove its marker.
-"""
+"""Blocking scenarios that stack-sampling alone used to miss or misreport."""
 
 import asyncio
 import sys
@@ -45,7 +42,7 @@ async def blocks_reported(cm, body) -> list:
     return []
 
 
-class TestCallerFilterControl:
+class TestCallerFilter:
     async def test_direct_block_is_detected(self):
         async def body():
             time.sleep(0.5)
@@ -69,6 +66,30 @@ class TestCallerFilterControl:
                 await asyncio.sleep(0.3)
 
             assert await blocks_reported(scoped_to_this_file(), body)
+
+    async def test_unowned_block_outside_caller_files_is_not_reported(self):
+        # Started before the context, so the context does not own it; its code
+        # is outside the caller files, so the stack filter rejects it.
+        task = asyncio.create_task(blockers.delayed_blocker(0.1))
+
+        async def body():
+            await asyncio.sleep(0.9)
+
+        assert not await blocks_reported(scoped_to_this_file(), body)
+        await task
+
+    async def test_unowned_block_in_caller_file_is_reported(self):
+        async def delayed_blocker_here():
+            await asyncio.sleep(0.1)
+            time.sleep(0.5)
+
+        task = asyncio.create_task(delayed_blocker_here())
+
+        async def body():
+            await asyncio.sleep(0.9)
+
+        assert await blocks_reported(scoped_to_this_file(), body)
+        await task
 
 
 async def test_decorated_function_in_other_module():
@@ -125,50 +146,34 @@ async def _asyncio_task_group():
     await asyncio.sleep(0.3)
 
 
-NEW_TASK_REASON = "block runs in a separate task whose stack has no caller-file frame"
-NEW_TASK_XFAIL = pytest.mark.xfail(strict=True, reason=NEW_TASK_REASON)
-
-
 @pytest.mark.parametrize(
     "scenario",
     [
-        pytest.param(_create_task, id="create_task", marks=NEW_TASK_XFAIL),
-        pytest.param(_call_soon, id="call_soon", marks=NEW_TASK_XFAIL),
-        pytest.param(_gather, id="gather", marks=NEW_TASK_XFAIL),
-        pytest.param(_shield, id="shield", marks=NEW_TASK_XFAIL),
-        pytest.param(_anyio_task_group, id="anyio_task_group", marks=NEW_TASK_XFAIL),
+        pytest.param(_create_task, id="create_task"),
+        pytest.param(_call_soon, id="call_soon"),
+        pytest.param(_gather, id="gather"),
+        pytest.param(_wait_for, id="wait_for"),
+        pytest.param(_shield, id="shield"),
+        pytest.param(_anyio_task_group, id="anyio_task_group"),
         pytest.param(
             _asyncio_task_group,
             id="asyncio_task_group",
-            marks=[
-                pytest.mark.skipif(
-                    sys.version_info < (3, 11), reason="TaskGroup needs 3.11"
-                ),
-                NEW_TASK_XFAIL,
-            ],
-        ),
-        pytest.param(
-            _wait_for,
-            id="wait_for",
-            marks=pytest.mark.xfail(
-                sys.version_info < (3, 12),
-                strict=True,
-                reason="wait_for wraps the coroutine in a task before 3.12",
+            marks=pytest.mark.skipif(
+                sys.version_info < (3, 11), reason="TaskGroup needs 3.11"
             ),
         ),
     ],
 )
-async def test_block_in_other_task_with_caller_filter(scenario):
+async def test_block_in_task_started_by_context(scenario):
     assert await blocks_reported(scoped_to_this_file(), scenario)
 
 
-@pytest.mark.xfail(strict=True, reason=NEW_TASK_REASON)
 @pytest.mark.parametrize(
     "with_middleware,path",
     [(True, "/block"), (False, "/stream"), (True, "/stream")],
     ids=["middleware-endpoint", "streaming", "middleware-streaming"],
 )
-async def test_fastapi_block_with_caller_filter(with_middleware, path):
+async def test_fastapi_block_in_task_started_by_context(with_middleware, path):
     app = make_app(with_middleware=with_middleware)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
@@ -178,12 +183,6 @@ async def test_fastapi_block_with_caller_filter(with_middleware, path):
             await asyncio.sleep(0.3)
 
         assert await blocks_reported(scoped_to_this_file(), body)
-
-
-GIL_REASON = (
-    "the monitor thread cannot run while the GIL is held, and its next probe "
-    "after the GIL is released returns instantly"
-)
 
 
 async def _gil_on_loop_mid():
@@ -203,7 +202,6 @@ async def _gil_in_worker_thread():
     await asyncio.sleep(0.4)
 
 
-@pytest.mark.xfail(strict=True, reason=GIL_REASON)
 @pytest.mark.parametrize(
     "body",
     [_gil_on_loop_mid, _gil_on_loop_end, _gil_in_worker_thread],
@@ -232,24 +230,25 @@ async def test_concurrent_calls_to_decorated_function():
     assert not leftover, f"{len(leftover)} monitor thread(s) still running"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a block is attributed by file, so a concurrent context in the same "
-    "module also reports another task's block",
-)
 async def test_concurrent_context_does_not_report_other_tasks_block():
     results = await asyncio.gather(
         blockers.shared_decorated(True),
         blockers.shared_decorated(False),
         return_exceptions=True,
     )
+    assert isinstance(results[0], EventLoopBlockError)
     assert results[1] is None, "the call that never blocked raised"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="blocks only slightly above threshold land in the monitor's sleep window",
-)
+async def test_nested_contexts_both_report():
+    with pytest.raises(EventLoopBlockError):
+        async with no_event_loop_blocking(action="raise"):
+            blocks = await blocks_reported(
+                no_event_loop_blocking(action="raise"), blockers.async_blocker
+            )
+            assert blocks
+
+
 async def test_block_just_above_threshold():
     missed = 0
     for i in range(15):
@@ -264,10 +263,6 @@ async def test_block_just_above_threshold():
     assert missed == 0, f"missed {missed}/15 blocks of 0.24s with threshold 0.2s"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="consecutive blocks with identical stacks are merged into one",
-)
 async def test_separate_blocks_on_same_line_are_counted():
     async def body():
         for _ in range(3):
@@ -278,13 +273,13 @@ async def test_separate_blocks_on_same_line_are_counted():
     assert len(blocks) == 3
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="positional marker args only enable detectors; the rest default to on",
-)
-@pytest.mark.no_leaks("blocking")
-async def test_marker_blocking_only_ignores_task_leaks():
-    asyncio.create_task(asyncio.sleep(10))
+async def test_block_duration_is_measured():
+    async def body():
+        time.sleep(0.5)
+
+    blocks = await blocks_reported(no_event_loop_blocking(action="raise"), body)
+    assert len(blocks) == 1
+    assert 0.45 <= blocks[0].duration <= 0.6
 
 
 async def test_exit_does_not_stall_the_loop():
@@ -296,3 +291,8 @@ async def test_exit_does_not_stall_the_loop():
             start = time.perf_counter()
         worst = max(worst, time.perf_counter() - start)
     assert worst < 0.05, f"__aexit__ held the loop for {worst:.3f}s"
+
+
+@pytest.mark.no_leaks("blocking")
+async def test_marker_blocking_only_ignores_task_leaks():
+    asyncio.create_task(asyncio.sleep(10))

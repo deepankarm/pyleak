@@ -22,6 +22,8 @@ def should_monitor_test(item: pytest.Function) -> PyLeakConfig | None:
 
     marker_args = {}
     if marker.args:
+        # Naming detectors positionally selects only those detectors.
+        marker_args = {"tasks": False, "threads": False, "blocking": False}
         for arg in marker.args:
             if arg == "tasks":
                 marker_args["tasks"] = True

@@ -166,3 +166,10 @@ class TestMarkerOnMethods:
     @pytest.mark.no_leaks
     def test_sync_classmethod(cls):
         assert cls is TestMarkerOnMethods
+
+
+@pytest.mark.xfail(raises=(PyleakExceptionGroup, BaseExceptionGroup))
+@pytest.mark.no_leaks("blocking")
+@pytest.mark.asyncio
+async def test_positional_blocking_marker_still_detects_blocking():
+    time.sleep(0.5)

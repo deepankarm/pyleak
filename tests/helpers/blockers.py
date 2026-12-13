@@ -29,3 +29,8 @@ async def shared_decorated(block: bool):
     if block:
         time.sleep(0.5)
     await asyncio.sleep(0.6)
+
+
+async def delayed_blocker(delay: float):
+    await asyncio.sleep(delay)
+    time.sleep(0.5)
