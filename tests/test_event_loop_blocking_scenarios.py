@@ -296,3 +296,151 @@ async def test_exit_does_not_stall_the_loop():
 @pytest.mark.no_leaks("blocking")
 async def test_marker_blocking_only_ignores_task_leaks():
     asyncio.create_task(asyncio.sleep(10))
+
+
+@pytest.mark.parametrize(
+    "blocker,expected_frame",
+    [
+        (blockers.subprocess_blocker, "subprocess_blocker"),
+        (blockers.cpu_bound_blocker, "cpu_bound_blocker"),
+    ],
+    ids=["subprocess", "cpu-bound-changing-stack"],
+)
+async def test_blocking_stack_is_reported(blocker, expected_frame):
+    async def body():
+        blocker()
+        await asyncio.sleep(0.1)
+
+    blocks = await blocks_reported(no_event_loop_blocking(action="raise"), body)
+    assert blocks
+    assert any(
+        block.blocking_stack
+        and expected_frame in [frame.name for frame in block.blocking_stack]
+        for block in blocks
+    ), [str(block) for block in blocks]
+
+
+async def test_block_from_task_of_exited_scope_is_reported():
+    async def blocks_later():
+        await asyncio.sleep(0.2)
+        time.sleep(0.5)
+
+    async with no_event_loop_blocking(action="raise"):
+        task = asyncio.create_task(blocks_later())
+
+    async def body():
+        await asyncio.sleep(0.9)
+
+    assert await blocks_reported(scoped_to_this_file(), body)
+    await task
+
+
+async def test_concurrent_scopes_share_one_monitor_thread():
+    async def scope():
+        async with no_event_loop_blocking(action="raise"):
+            await asyncio.sleep(0.3)
+
+    before = {t for t in threading.enumerate() if t.name == "pyleak-loop-monitor"}
+    tasks = [asyncio.create_task(scope()) for _ in range(200)]
+    await asyncio.sleep(0.1)
+    monitors = {
+        t for t in threading.enumerate() if t.name == "pyleak-loop-monitor"
+    } - before
+    await asyncio.gather(*tasks)
+    assert len(monitors) == 1
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="eager tasks need 3.12")
+async def test_scope_entered_in_eager_task_step():
+    loop = asyncio.get_running_loop()
+    inner_blocks = []
+
+    async def eager_child():
+        inner_blocks.extend(
+            await blocks_reported(
+                no_event_loop_blocking(action="raise"), blockers.async_blocker
+            )
+        )
+
+    previous_factory = loop.get_task_factory()
+    loop.set_task_factory(asyncio.eager_task_factory)
+    try:
+        with pytest.raises(EventLoopBlockError):
+            async with no_event_loop_blocking(action="raise"):
+                await asyncio.create_task(eager_child())
+    finally:
+        loop.set_task_factory(previous_factory)
+    assert inner_blocks
+
+
+async def test_block_right_before_exit_is_not_reported_by_concurrent_scope():
+    async def blocks_then_exits():
+        async with no_event_loop_blocking(action="raise"):
+            await asyncio.sleep(0.05)
+            time.sleep(0.5)
+
+    async def bystander():
+        async with no_event_loop_blocking(action="raise"):
+            await asyncio.sleep(1.0)
+
+    results = await asyncio.gather(
+        blocks_then_exits(), bystander(), return_exceptions=True
+    )
+    assert isinstance(results[0], EventLoopBlockError)
+    assert results[1] is None, "bystander reported the other scope's block"
+
+
+async def test_block_submitted_to_another_loop_is_reported_there():
+    worker_loop = asyncio.new_event_loop()
+    ready, done = threading.Event(), threading.Event()
+    results = {}
+
+    async def worker_scope():
+        try:
+            async with no_event_loop_blocking(action="raise"):
+                ready.set()
+                while not done.is_set():
+                    await asyncio.sleep(0.01)
+            results["worker"] = None
+        except EventLoopBlockError as e:
+            results["worker"] = e
+
+    thread = threading.Thread(
+        target=worker_loop.run_until_complete, args=(worker_scope(),)
+    )
+    thread.start()
+    try:
+        assert ready.wait(5)
+
+        async def blocks_here():
+            time.sleep(0.5)
+
+        async with no_event_loop_blocking(action="raise"):
+            future = asyncio.run_coroutine_threadsafe(blocks_here(), worker_loop)
+            await asyncio.wrap_future(future)
+    finally:
+        done.set()
+        thread.join(5)
+        worker_loop.close()
+    assert isinstance(results["worker"], EventLoopBlockError)
+
+
+async def test_block_in_task_started_as_its_scope_exits_is_reported():
+    async def fire_and_forget():
+        time.sleep(0.5)
+
+    async def starts_task_and_exits():
+        async with no_event_loop_blocking(action="raise"):
+            await asyncio.sleep(0.05)
+            time.sleep(0.05)
+            asyncio.ensure_future(fire_and_forget())
+
+    async def bystander():
+        async with no_event_loop_blocking(action="raise"):
+            await asyncio.sleep(1.0)
+
+    results = await asyncio.gather(
+        starts_task_and_exits(), bystander(), return_exceptions=True
+    )
+    assert results[0] is None
+    assert isinstance(results[1], EventLoopBlockError)

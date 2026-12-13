@@ -7,20 +7,14 @@ and capture stack traces showing exactly what's blocking.
 
 from __future__ import annotations
 
-import asyncio
-import contextvars
 import dataclasses
 import inspect
 import logging
 import os
-import selectors
-import sys
-import sysconfig
 import threading
 import time
 import traceback
-from dataclasses import dataclass, field
-from types import FrameType
+from dataclasses import dataclass
 from typing import Any, Optional
 
 from pyleak.base import (
@@ -29,62 +23,18 @@ from pyleak.base import (
     _BaseLeakContextManager,
     _BaseLeakDetector,
 )
+from pyleak._loop_monitor import (
+    LoopMonitor,
+    Stall,
+    active_scopes,
+    is_pyleak,
+    is_stdlib,
+    new_scope_token,
+)
 from pyleak.utils import CallerContext, find_my_caller, setup_logger
 
 _logger = setup_logger(__name__)
 _this_file_path = os.path.abspath(__file__)
-_pyleak_dir = os.path.dirname(_this_file_path)
-
-# Ids of the detectors whose context the current task or callback runs in.
-# Tasks and callbacks inherit a copy of this when they are created, so a block
-# can be traced back to the context that (transitively) started its code.
-_active_detectors: contextvars.ContextVar[frozenset] = contextvars.ContextVar(
-    "pyleak_active_block_detectors", default=frozenset()
-)
-
-_MINE = "mine"
-_OTHER = "other"
-_UNOWNED = "unowned"
-
-_HANDLE_RUN_CODE = asyncio.events.Handle._run.__code__
-_asyncio_dir = os.path.dirname(asyncio.__file__)
-_selectors_file = selectors.__file__
-_stdlib_dirs = tuple(
-    {sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstdlib"]}
-)
-
-
-def _trio_core_dir() -> str | None:
-    trio = sys.modules.get("trio")
-    return os.path.join(os.path.dirname(trio.__file__), "_core") if trio else None
-
-
-def _is_loop_internal(filename: str) -> bool:
-    """True for frames of the event loop itself or of pyleak.
-
-    A stall whose innermost frame is one of these is the loop waiting (or
-    pyleak's own heartbeat), not user code blocking it.
-    """
-    if filename == _selectors_file or filename.startswith((_asyncio_dir, _pyleak_dir)):
-        return True
-    trio_core = _trio_core_dir()
-    return bool(trio_core and filename.startswith(trio_core))
-
-
-def _is_stdlib(filename: str) -> bool:
-    return filename.startswith(_stdlib_dirs) or filename.startswith("<frozen")
-
-
-@dataclass
-class _StackSample:
-    stack: traceback.StackSummary
-    owner: str
-    count: int = 0
-
-
-@dataclass
-class _Stall:
-    samples: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -147,20 +97,6 @@ class EventLoopBlockError(LeakError):
         return f"{base_msg}\n\n{self.get_block_summary()}"
 
 
-class _ThreadWithException(threading.Thread):
-    """Thread that raises an exception when it finishes."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.exception = None
-
-    def run(self):
-        try:
-            super().run()
-        except Exception as e:
-            self.exception = e
-
-
 class _EventLoopBlockDetector(_BaseLeakDetector):
     """Core event loop blocking detection functionality with stack trace support."""
 
@@ -181,20 +117,16 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
         self.async_library = async_library
 
         self.monitoring = False
+        self.token = new_scope_token()
         # The heartbeat period bounds how precisely a stall is measured, so it
         # stays a small fraction of the threshold even when check_interval is coarse.
-        self._tick = max(min(check_interval, threshold / 10), 0.001)
-        self._last_beat = 0.0
-        self._stall = _Stall()
-        self._stall_lock = threading.Lock()
-        self._stop_event = threading.Event()
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._beat_handle: Optional[asyncio.TimerHandle] = None
-        self._trio_cancel_scope = None
-        self._trio_token = None
+        self.tick = max(min(check_interval, threshold / 10), 0.001)
+        self._since = 0.0
+        self._monitor: Optional[LoopMonitor] = None
+        self._last_monitor: Optional[LoopMonitor] = None
         self.block_count = 0
         self.total_blocked_time = 0.0
-        self.monitor_thread: Optional[_ThreadWithException] = None
+        self.monitor_thread: Optional[threading.Thread] = None
         self.main_thread_id = threading.get_ident()
         self.detected_blocks: list[EventLoopBlock] = []
 
@@ -267,180 +199,67 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
             (
                 idx
                 for idx in range(len(stack) - 1, -1, -1)
-                if stack[idx].filename.startswith(_pyleak_dir)
+                if is_pyleak(stack[idx].filename)
             ),
             None,
         )
         if last_pyleak is None:
             return False
-        return all(_is_stdlib(frame.filename) for frame in stack[last_pyleak + 1 :])
+        return all(is_stdlib(frame.filename) for frame in stack[last_pyleak + 1 :])
 
     def start_monitoring(self):
         """Start monitoring the event loop for blocks. Must run on the loop thread."""
         self.monitoring = True
-        self._last_beat = time.perf_counter()
-        if self.async_library == "trio":
-            import trio
+        self._since = time.perf_counter()
+        self._monitor = LoopMonitor.acquire(self)
+        self.monitor_thread = self._monitor.thread
 
-            self._trio_token = trio.lowlevel.current_trio_token()
-            self._trio_cancel_scope = trio.CancelScope()
-            trio.lowlevel.spawn_system_task(self._trio_heartbeat)
-        else:
-            self._loop = asyncio.get_running_loop()
-            self._beat_handle = self._loop.call_later(self._tick, self._asyncio_beat)
-
-        self.monitor_thread = _ThreadWithException(
-            target=self._sample_loop, daemon=True
-        )
-        self.monitor_thread.start()
+    @property
+    def _monitor_for_attribution(self) -> Optional[LoopMonitor]:
+        return self._monitor or self._last_monitor
 
     def stop_monitoring(self):
         """Stop monitoring the event loop. Must run on the loop thread."""
-        if self.monitoring:
-            # Close the interval that is still open, so a block running right
-            # up to the end of the context is reported.
-            self._end_interval(time.perf_counter())
+        monitor, self._monitor = self._monitor, None
+        if monitor is None:
+            return
+        self._last_monitor = monitor
+        # Close the interval that is still open, so a block running right up
+        # to the end of the scope is reported.
+        due, stall = monitor.snapshot()
+        self.on_interval(time.perf_counter(), due, stall)
         self.monitoring = False
-        self._stop_event.set()
-        if self._beat_handle is not None:
-            self._beat_handle.cancel()
-        if self._trio_cancel_scope is not None:
-            self._trio_cancel_scope.cancel()
-        if self.monitor_thread:
-            self.monitor_thread.join(timeout=self.threshold)
-            if self.monitor_thread.exception:
-                raise self.monitor_thread.exception
+        monitor.remove(self)
 
-    def _asyncio_beat(self) -> None:
-        try:
-            self._end_interval(time.perf_counter())
-        finally:
-            if self.monitoring:
-                self._beat_handle = self._loop.call_later(
-                    self._tick, self._asyncio_beat
-                )
-
-    async def _trio_heartbeat(self) -> None:
-        import trio
-
-        with self._trio_cancel_scope:
-            while self.monitoring:
-                await trio.sleep(self._tick)
-                self._end_interval(time.perf_counter())
-
-    def _end_interval(self, now: float) -> None:
-        """Runs on the loop thread: measure the gap since the previous beat."""
-        lag = now - self._last_beat - self._tick
-        self._last_beat = now
-        with self._stall_lock:
-            stall, self._stall = self._stall, _Stall()
+    def on_interval(self, now: float, due: float, stall: Stall) -> None:
+        """Called on the loop thread when a heartbeat interval closes."""
+        # Only the part of the stall after this scope was entered, and after the
+        # loop was last seen stopped, counts.
+        started = max(due, self._since, stall.paused_seen_at or due)
+        lag = now - started
         if lag <= self.threshold:
             return
         try:
-            self._report_stall(lag, stall)
+            self._report_stall(lag, started, stall)
         except Exception as e:
             self.logger.error(f"Event loop monitoring error: {e}", exc_info=True)
 
-    def _report_stall(self, duration: float, stall: _Stall) -> None:
-        stack, owner = self._attribute(stall)
-        if owner == _OTHER:
-            return
+    def _report_stall(self, duration: float, started: float, stall: Stall) -> None:
+        stack, owners = stall.pick()
+        unowned = False
+        if owners is not None and self.token not in owners:
+            monitor = self._monitor_for_attribution
+            if monitor is not None and any(
+                monitor.owns(token, stall.picked_since or started) for token in owners
+            ):
+                return  # started by another scope active on this loop
+            unowned = True
         if stack is not None:
-            if owner == _UNOWNED and not self._matches_caller(stack):
+            if unowned and not self._matches_caller(stack):
                 return
             if self._is_pyleak_own_block(stack):
                 return
         self._add_block(duration, stack)
-
-    @staticmethod
-    def _attribute(
-        stall: _Stall,
-    ) -> tuple[traceback.StackSummary | None, str | None]:
-        """Pick the stack that dominated a stall and who owns it.
-
-        A stack seen only once may be whatever ran right after the stall ended
-        (for instance when the GIL was held and the sampler could not run), so
-        it is not trusted as the culprit.
-        """
-        if not stall.samples:
-            return None, None
-        best = max(stall.samples.values(), key=lambda sample: sample.count)
-        if best.count >= 2:
-            return best.stack, best.owner
-        if all(sample.owner == _OTHER for sample in stall.samples.values()):
-            return None, _OTHER
-        return None, None
-
-    def _sample_loop(self) -> None:
-        """Monitor thread: sample the loop thread's stack while it is stalled."""
-        sample_after = self.threshold / 2
-        wait = self._tick
-        while not self._stop_event.wait(wait):
-            overdue = time.perf_counter() - self._last_beat - self._tick
-            if overdue <= sample_after:
-                # Healthy loop: sleep until a stall could first need sampling.
-                wait = max(sample_after - overdue, self._tick)
-                continue
-            wait = self._tick
-            if self._loop_is_gone(overdue):
-                break
-            try:
-                self._take_sample()
-            except Exception as e:
-                self.logger.debug(f"Failed to sample loop thread stack: {e}")
-
-    def _loop_is_gone(self, overdue: float) -> bool:
-        if self._loop is not None:
-            return self._loop.is_closed()
-        if self._trio_token is not None and overdue > max(1.0, 5 * self.threshold):
-            try:
-                self._trio_token.run_sync_soon(lambda: None)
-            except RuntimeError:  # trio.RunFinishedError
-                return True
-        return False
-
-    def _take_sample(self) -> None:
-        frame = sys._current_frames().get(self.main_thread_id)
-        if frame is None or _is_loop_internal(frame.f_code.co_filename):
-            return
-        signature = []
-        f = frame
-        while f is not None:
-            signature.append((f.f_code, f.f_lineno))
-            f = f.f_back
-        signature = tuple(signature)
-
-        with self._stall_lock:
-            sample = self._stall.samples.get(signature)
-        if sample is None:
-            stack = traceback.StackSummary.extract(
-                traceback.walk_stack(frame), lookup_lines=False
-            )
-            stack.reverse()
-            sample = _StackSample(stack=stack, owner=self._owner_of(frame))
-        with self._stall_lock:
-            sample = self._stall.samples.setdefault(signature, sample)
-            sample.count += 1
-
-    def _owner_of(self, frame: FrameType) -> str:
-        """Which pyleak context the code running in `frame` belongs to."""
-        context = None
-        f = frame
-        while f is not None:
-            code = f.f_code
-            if code is _HANDLE_RUN_CODE:
-                context = getattr(f.f_locals.get("self"), "_context", None)
-                break
-            if code.co_name == "unrolled_run" and "trio" in code.co_filename:
-                context = getattr(f.f_locals.get("task"), "context", None)
-                break
-            f = f.f_back
-        if context is None:
-            return _UNOWNED
-        owners = context.get(_active_detectors, frozenset())
-        if id(self) in owners:
-            return _MINE
-        return _OTHER if owners else _UNOWNED
 
     def _add_block(
         self,
@@ -599,8 +418,8 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
         self.detector = self._create_detector(caller_context)
         self.initial_resources = set()  # Not used for event loop monitoring
         self.logger.debug(f"Starting event loop block monitoring for {caller_context}")
-        self._context_token = _active_detectors.set(
-            _active_detectors.get() | {id(self.detector)}
+        self._context_token = active_scopes.set(
+            active_scopes.get() | {self.detector.token}
         )
         self.detector.start_monitoring()
         return self
@@ -608,9 +427,9 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
     async def __aexit__(self, *args, **kwargs):
         self.detector.stop_monitoring()
         try:
-            _active_detectors.reset(self._context_token)
+            active_scopes.reset(self._context_token)
         except ValueError:  # exited from a different context than entered
-            _active_detectors.set(_active_detectors.get() - {id(self.detector)})
+            active_scopes.set(active_scopes.get() - {self.detector.token})
         self.detector.handle_detected_blocks()
         summary = self.detector.get_summary()
         if summary["total_blocks"] > 0:
