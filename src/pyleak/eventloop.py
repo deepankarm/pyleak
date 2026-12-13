@@ -7,6 +7,7 @@ and capture stack traces showing exactly what's blocking.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import inspect
 import logging
@@ -15,7 +16,7 @@ import sys
 import threading
 import time
 import traceback
-from concurrent.futures import CancelledError, Future, TimeoutError
+from concurrent.futures import CancelledError, Future, InvalidStateError, TimeoutError
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
@@ -225,8 +226,10 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
     @staticmethod
     def _set_future_result(future: Future) -> None:
         """Callback scheduled on the event loop to signal responsiveness."""
-        if not future.done():
-            future.set_result(time.perf_counter())
+        # The monitor thread may cancel the future between the check and the set.
+        with contextlib.suppress(InvalidStateError):
+            if not future.done():
+                future.set_result(time.perf_counter())
 
     def _monitor_loop(self):
         """Monitor thread that checks event loop responsiveness."""
@@ -398,7 +401,7 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
             # The decorator's wrapper frame sits between the caller and the
             # decorated function, so the function's own file must count too.
             context = dataclasses.replace(
-                context, files=context.files | {self._decorated_file}
+                context, files=set(context.files) | {self._decorated_file}
             )
         return context
 
@@ -411,7 +414,7 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
             check_interval=self.check_interval,
             caller_context=self.caller_context,
         )
-        code = getattr(func, "__code__", None)
+        code = getattr(inspect.unwrap(func), "__code__", None)
         cm._decorated_file = code.co_filename if code else None
         return cm
 

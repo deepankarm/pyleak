@@ -76,6 +76,18 @@ async def test_decorated_function_in_other_module():
         await blockers.decorated_blocker()
 
 
+async def test_decorator_accepts_caller_files_as_list():
+    @no_event_loop_blocking(
+        action="raise",
+        caller_context=CallerContext(filename=__file__, name="t", files=[__file__]),
+    )
+    async def blocker():
+        time.sleep(0.5)
+
+    with pytest.raises(EventLoopBlockError):
+        await blocker()
+
+
 async def _create_task():
     task = asyncio.create_task(blockers.async_blocker())
     await asyncio.sleep(0.8)

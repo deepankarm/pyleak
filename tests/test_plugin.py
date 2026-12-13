@@ -139,3 +139,30 @@ class TestMarkerOnMethods:
     @pytest.mark.no_leaks
     def test_sync_method(self):
         pass
+
+    @pytest.mark.no_leaks(tasks=False)
+    @pytest.mark.trio
+    async def test_trio_method(self):
+        await trio.sleep(0.01)
+
+    @staticmethod
+    @pytest.mark.no_leaks
+    def test_sync_staticmethod():
+        pass
+
+    @staticmethod
+    @pytest.mark.no_leaks
+    @pytest.mark.asyncio
+    async def test_async_staticmethod():
+        await asyncio.sleep(0.01)
+
+    @staticmethod
+    @pytest.mark.no_leaks(tasks=False)
+    @pytest.mark.trio
+    async def test_trio_staticmethod():
+        await trio.sleep(0.01)
+
+    @classmethod
+    @pytest.mark.no_leaks
+    def test_sync_classmethod(cls):
+        assert cls is TestMarkerOnMethods
