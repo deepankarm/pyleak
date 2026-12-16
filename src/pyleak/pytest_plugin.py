@@ -22,6 +22,8 @@ def should_monitor_test(item: pytest.Function) -> PyLeakConfig | None:
 
     marker_args = {}
     if marker.args:
+        # Naming detectors positionally selects only those detectors.
+        marker_args = {"tasks": False, "threads": False, "blocking": False}
         for arg in marker.args:
             if arg == "tasks":
                 marker_args["tasks"] = True
@@ -57,6 +59,11 @@ def pytest_runtest_call(item: pytest.Function):
 
     is_async = inspect.iscoroutinefunction(item.function)
     original_func = item.function
+    if getattr(item, "instance", None) is not None:
+        # Re-bind methods and classmethods; staticmethods have no __func__.
+        bound = getattr(item.instance, item.originalname, None)
+        if getattr(bound, "__func__", None) is item.function:
+            original_func = bound
     caller_context = CallerContext(
         filename=item.fspath.strpath, name=item.name, lineno=None
     )

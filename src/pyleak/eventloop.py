@@ -7,22 +7,30 @@ and capture stack traces showing exactly what's blocking.
 
 from __future__ import annotations
 
+import dataclasses
 import inspect
 import logging
 import os
-import sys
 import threading
 import time
 import traceback
-from concurrent.futures import CancelledError, Future, TimeoutError
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 from pyleak.base import (
     LeakAction,
     LeakError,
     _BaseLeakContextManager,
     _BaseLeakDetector,
+)
+from pyleak._loop_monitor import (
+    LoopMonitor,
+    Stall,
+    active_scopes,
+    gc_pauses,
+    is_pyleak,
+    is_stdlib,
+    new_scope_token,
 )
 from pyleak.utils import CallerContext, find_my_caller, setup_logger
 
@@ -63,6 +71,12 @@ class EventLoopBlock:
                     + "\n    ".join(self.format_blocking_stack().strip().split("\n")),
                 ]
             )
+        else:
+            lines.append(
+                "  Blocking Stack: unavailable (the stack could not be sampled during "
+                "the block, typically because C code held the GIL, possibly in "
+                "another thread)"
+            )
 
         return "\n".join(lines)
 
@@ -84,20 +98,6 @@ class EventLoopBlockError(LeakError):
         return f"{base_msg}\n\n{self.get_block_summary()}"
 
 
-class _ThreadWithException(threading.Thread):
-    """Thread that raises an exception when it finishes."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.exception = None
-
-    def run(self):
-        try:
-            super().run()
-        except Exception as e:
-            self.exception = e
-
-
 class _EventLoopBlockDetector(_BaseLeakDetector):
     """Core event loop blocking detection functionality with stack trace support."""
 
@@ -109,19 +109,25 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
         threshold: float = 0.1,
         check_interval: float = 0.01,
         caller_context: CallerContext | None = None,
-        schedule_callback: Callable[[Callable], None] | None = None,
+        async_library: str = "asyncio",
     ):
         super().__init__(action=action, logger=logger)
         self.threshold = threshold
         self.check_interval = check_interval
         self.caller_context = caller_context
-        self.schedule_callback = schedule_callback
+        self.async_library = async_library
 
         self.monitoring = False
-        self.threshold_multiplier = 1
+        self.token = new_scope_token()
+        # The heartbeat period bounds how precisely a stall is measured, so it
+        # stays a small fraction of the threshold even when check_interval is coarse.
+        self.tick = max(min(check_interval, threshold / 10), 0.001)
+        self._since = 0.0
+        self._monitor: Optional[LoopMonitor] = None
+        self._last_monitor: Optional[LoopMonitor] = None
         self.block_count = 0
         self.total_blocked_time = 0.0
-        self.monitor_thread: Optional[_ThreadWithException] = None
+        self.monitor_thread: Optional[threading.Thread] = None
         self.main_thread_id = threading.get_ident()
         self.detected_blocks: list[EventLoopBlock] = []
 
@@ -156,16 +162,6 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
             "Consider using async alternatives to synchronous operations."
         )
 
-    def _capture_main_thread_stack(self) -> list[traceback.FrameSummary] | None:
-        """Capture the current stack trace of the main thread."""
-        try:
-            if frame := sys._current_frames().get(self.main_thread_id):
-                stack = traceback.extract_stack(frame)
-                if self._matches_caller(stack):
-                    return stack
-        except Exception as e:
-            self.logger.debug(f"Failed to capture main thread stack: {e}")
-
     def _matches_caller(self, stack: list[traceback.FrameSummary]) -> bool:
         """Filter the stack to only include frames from the entry call chain."""
         if not self.caller_context or not self.caller_context.files:
@@ -197,103 +193,92 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
 
         return True
 
-    def start_monitoring(self):
-        """Start monitoring the event loop for blocks."""
-        self.monitoring = True
-        self.monitor_thread = _ThreadWithException(
-            target=self._monitor_loop, daemon=True
+    @staticmethod
+    def _is_pyleak_own_block(stack: list[traceback.FrameSummary]) -> bool:
+        """True when only pyleak and the stdlib run below pyleak's last frame."""
+        last_pyleak = next(
+            (
+                idx
+                for idx in range(len(stack) - 1, -1, -1)
+                if is_pyleak(stack[idx].filename)
+            ),
+            None,
         )
-        self.monitor_thread.start()
+        if last_pyleak is None:
+            return False
+        return all(is_stdlib(frame.filename) for frame in stack[last_pyleak + 1 :])
+
+    def start_monitoring(self):
+        """Start monitoring the event loop for blocks. Must run on the loop thread."""
+        self.monitoring = True
+        self._since = time.perf_counter()
+        self._monitor = LoopMonitor.acquire(self)
+        self.monitor_thread = self._monitor.thread
+
+    @property
+    def _monitor_for_attribution(self) -> Optional[LoopMonitor]:
+        return self._monitor or self._last_monitor
 
     def stop_monitoring(self):
-        """Stop monitoring the event loop."""
+        """Stop monitoring the event loop. Must run on the loop thread."""
+        monitor, self._monitor = self._monitor, None
+        if monitor is None:
+            return
+        self._last_monitor = monitor
+        # Close the interval that is still open, so a block running right up
+        # to the end of the scope is reported.
+        due, stall = monitor.snapshot()
+        self.on_interval(time.perf_counter(), due, stall)
         self.monitoring = False
-        if self.monitor_thread:
-            self.monitor_thread.join(timeout=self.threshold)
-            if self.monitor_thread.exception:
-                raise self.monitor_thread.exception
+        monitor.remove(self)
 
-    @staticmethod
-    def _set_future_result(future: Future) -> None:
-        """Callback scheduled on the event loop to signal responsiveness."""
-        if not future.done():
-            future.set_result(time.perf_counter())
+    def on_interval(self, now: float, due: float, stall: Stall) -> None:
+        """Called on the loop thread when a heartbeat interval closes."""
+        # Only the part of the stall after this scope was entered, and after the
+        # loop was last seen stopped, counts.
+        started = max(due, self._since, stall.paused_seen_at or due)
+        lag = now - started - gc_pauses.time_within(started, now)
+        if lag <= self.threshold:
+            return
+        try:
+            self._report_stall(lag, started, stall)
+        except Exception as e:
+            self.logger.error(f"Event loop monitoring error: {e}", exc_info=True)
 
-    def _monitor_loop(self):
-        """Monitor thread that checks event loop responsiveness."""
-        while self.monitoring:
-            start_time = time.time()
-            future = Future[float]()
-            try:
-                self.schedule_callback(self._set_future_result, future)
-                future.result(timeout=self.threshold * self.threshold_multiplier)
-                response_time = time.time() - start_time
-                if response_time > self.threshold:
-                    if blocking_stack := self._capture_main_thread_stack():
-                        self._add_block(response_time, blocking_stack)
-
-            except TimeoutError:
-                response_time = time.time() - start_time
-                future.cancel()
-                if blocking_stack := self._capture_main_thread_stack():
-                    self._add_block(response_time, blocking_stack)
-
-            except CancelledError:
-                break
-
-            except Exception as e:
-                self.logger.error(f"Event loop monitoring error: {e}", exc_info=True)
-
-            time.sleep(self.check_interval)
+    def _report_stall(self, duration: float, started: float, stall: Stall) -> None:
+        stack, owners = stall.pick()
+        unowned = False
+        if owners is not None and self.token not in owners:
+            monitor = self._monitor_for_attribution
+            if monitor is not None and any(
+                monitor.owns(token, stall.picked_since or started) for token in owners
+            ):
+                return  # started by another scope active on this loop
+            unowned = True
+        if stack is not None:
+            if unowned and not self._matches_caller(stack):
+                return
+            if self._is_pyleak_own_block(stack):
+                return
+        self._add_block(duration, stack)
 
     def _add_block(
         self,
         duration: float,
         blocking_stack: list[traceback.FrameSummary] | None = None,
     ) -> None:
-        """Detect and handle a single blocking event, combining consecutive identical blocks."""
-        current_time = time.time()
-        if self.detected_blocks and self._stacks_are_same(
-            self.detected_blocks[-1].blocking_stack, blocking_stack
-        ):
-            last_block = self.detected_blocks[-1]
-            last_block.duration += duration
-            last_block.timestamp = current_time
-            self.total_blocked_time += duration
-        else:
-            self.block_count += 1
-            self.total_blocked_time += duration
-            block_info = EventLoopBlock(
-                block_id=self.block_count,
-                duration=duration,
-                threshold=self.threshold,
-                timestamp=current_time,
-                blocking_stack=blocking_stack,
-            )
-
-            self.detected_blocks.append(block_info)
-            self._handle_single_block(block_info)
-
-    def _stacks_are_same(
-        self,
-        stack1: list[traceback.FrameSummary] | None,
-        stack2: list[traceback.FrameSummary] | None,
-    ) -> bool:
-        if stack1 is None and stack2 is None:
-            return True
-        if stack1 is None or stack2 is None:
-            return False
-        if len(stack1) != len(stack2):
-            return False
-
-        for frame1, frame2 in zip(stack1, stack2):
-            if (
-                frame1.filename != frame2.filename
-                or frame1.lineno != frame2.lineno
-                or frame1.name != frame2.name
-            ):
-                return False
-        return True
+        """Record and handle a single blocking event."""
+        self.block_count += 1
+        self.total_blocked_time += duration
+        block_info = EventLoopBlock(
+            block_id=self.block_count,
+            duration=duration,
+            threshold=self.threshold,
+            timestamp=time.time(),
+            blocking_stack=blocking_stack,
+        )
+        self.detected_blocks.append(block_info)
+        self._handle_single_block(block_info)
 
     def handle_detected_blocks(self) -> None:
         """Handle all detected blocks at the end of monitoring (similar to handle_leaked_resources)."""
@@ -368,12 +353,34 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
         self.threshold = threshold
         self.check_interval = check_interval
         self.caller_context = caller_context
+        self._decorated_file: str | None = None
 
     def _get_caller_context(self) -> CallerContext:
         """Get the caller context."""
         if self.caller_context and self.caller_context.files:
-            return self.caller_context
-        return find_my_caller()
+            context = self.caller_context
+        else:
+            context = find_my_caller()
+        if self._decorated_file and context.files:
+            # The decorator's wrapper frame sits between the caller and the
+            # decorated function, so the function's own file must count too.
+            context = dataclasses.replace(
+                context, files=set(context.files) | {self._decorated_file}
+            )
+        return context
+
+    def _for_decorated_call(self, func) -> _EventLoopBlockContextManager:
+        """Fresh instance per call, so concurrent calls don't share a detector."""
+        cm = _EventLoopBlockContextManager(
+            action=self.action,
+            logger=self.logger,
+            threshold=self.threshold,
+            check_interval=self.check_interval,
+            caller_context=self.caller_context,
+        )
+        code = getattr(inspect.unwrap(func), "__code__", None)
+        cm._decorated_file = code.co_filename if code else None
+        return cm
 
     def _create_detector(
         self, caller_context: CallerContext
@@ -385,7 +392,7 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
             threshold=self.threshold,
             check_interval=self.check_interval,
             caller_context=caller_context,
-            schedule_callback=self._get_schedule_callback(),
+            async_library=self._current_async_library(),
         )
 
     def _wait_for_completion(self) -> None:
@@ -393,20 +400,10 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
         pass
 
     @staticmethod
-    def _get_schedule_callback() -> Callable[[Callable], None]:
-        """Detect the current async library and return the appropriate schedule callback."""
+    def _current_async_library() -> str:
         import sniffio
 
-        library = sniffio.current_async_library()
-        if library == "trio":
-            import trio.lowlevel
-
-            return trio.lowlevel.current_trio_token().run_sync_soon
-        else:
-            import asyncio
-
-            loop = asyncio.get_running_loop()
-            return loop.call_soon_threadsafe
+        return "trio" if sniffio.current_async_library() == "trio" else "asyncio"
 
     def __enter__(self):
         raise RuntimeError(
@@ -422,11 +419,18 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
         self.detector = self._create_detector(caller_context)
         self.initial_resources = set()  # Not used for event loop monitoring
         self.logger.debug(f"Starting event loop block monitoring for {caller_context}")
+        self._context_token = active_scopes.set(
+            active_scopes.get() | {self.detector.token}
+        )
         self.detector.start_monitoring()
         return self
 
     async def __aexit__(self, *args, **kwargs):
         self.detector.stop_monitoring()
+        try:
+            active_scopes.reset(self._context_token)
+        except ValueError:  # exited from a different context than entered
+            active_scopes.set(active_scopes.get() - {self.detector.token})
         self.detector.handle_detected_blocks()
         summary = self.detector.get_summary()
         if summary["total_blocks"] > 0:
@@ -448,7 +452,9 @@ class _EventLoopBlockContextManager(_BaseLeakContextManager):
 
         @functools.wraps(func)
         async def wrapper(*args, **kwargs):
-            async with self:
+            cm = self._for_decorated_call(func)
+            async with cm:
+                self.detector = cm.detector  # keep `.detector` readable as before
                 return await func(*args, **kwargs)
 
         return wrapper

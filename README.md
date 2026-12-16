@@ -309,10 +309,21 @@ no_thread_leaks(
 no_event_loop_blocking(
     action="warn",           # Action to take on detection
     logger=None,             # Custom logger
-    threshold=0.1,           # Minimum blocking time to report (seconds)
-    check_interval=0.01      # How often to check (seconds)
+    threshold=0.2,           # Minimum blocking time to report (seconds)
+    check_interval=0.05      # How often to check (seconds)
 )
 ```
+
+#### Which blocks are reported
+
+A block is any stretch longer than `threshold` during which the event loop could not run anything else. Within a `no_event_loop_blocking` scope, pyleak reports:
+
+- blocks in code started inside the scope: the code itself, and tasks, callbacks and task groups it starts (`create_task`, `gather`, `call_soon`, `asyncio.TaskGroup`, anyio and trio task groups, FastAPI middleware and streaming responses)
+- blocks in code started outside any scope, when the blocking stack passes through the files that entered the scope
+
+Blocks that belong to another scope on the same loop are left to that scope, so concurrent scopes don't report each other's blocks. Time while the loop is not running (for example between `run_until_complete` calls) is not counted as blocking. Neither are garbage collection pauses: they stall the loop, but aren't caused by the code in the scope.
+
+C code that holds the GIL (for example large `json.loads`, pydantic validation or a slow regex) also blocks the loop, even when run with `asyncio.to_thread`. These blocks are reported with their duration, but without a stack, because no stack can be sampled while the GIL is held.
 
 ## Testing
 
@@ -733,6 +744,15 @@ async def test_async_no_leaks():
     asyncio.create_task(asyncio.sleep(10))  # This will be detected
     time.sleep(0.5)  # This will be detected
     threading.Thread(target=lambda: time.sleep(10)).start()  # This will not be detected
+```
+
+Detectors can also be named positionally. Only the named detectors run:
+
+```python
+@pytest.mark.no_leaks("blocking")  # same as tasks=False, threads=False, blocking=True
+@pytest.mark.asyncio
+async def test_only_blocking():
+    time.sleep(0.5)  # This will be detected
 ```
 
 #### `no_leaks` marker configuration

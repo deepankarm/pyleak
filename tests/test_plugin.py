@@ -128,3 +128,48 @@ async def test_trio_blocking_detected():
     """This test should fail due to blocking under trio."""
     assert sniffio.current_async_library() == "trio"
     time.sleep(0.5)
+
+
+class TestMarkerOnMethods:
+    @pytest.mark.no_leaks
+    @pytest.mark.asyncio
+    async def test_async_method(self):
+        await asyncio.sleep(0.01)
+
+    @pytest.mark.no_leaks
+    def test_sync_method(self):
+        pass
+
+    @pytest.mark.no_leaks(tasks=False)
+    @pytest.mark.trio
+    async def test_trio_method(self):
+        await trio.sleep(0.01)
+
+    @staticmethod
+    @pytest.mark.no_leaks
+    def test_sync_staticmethod():
+        pass
+
+    @staticmethod
+    @pytest.mark.no_leaks
+    @pytest.mark.asyncio
+    async def test_async_staticmethod():
+        await asyncio.sleep(0.01)
+
+    @staticmethod
+    @pytest.mark.no_leaks(tasks=False)
+    @pytest.mark.trio
+    async def test_trio_staticmethod():
+        await trio.sleep(0.01)
+
+    @classmethod
+    @pytest.mark.no_leaks
+    def test_sync_classmethod(cls):
+        assert cls is TestMarkerOnMethods
+
+
+@pytest.mark.xfail(raises=(PyleakExceptionGroup, BaseExceptionGroup))
+@pytest.mark.no_leaks("blocking")
+@pytest.mark.asyncio
+async def test_positional_blocking_marker_still_detects_blocking():
+    time.sleep(0.5)

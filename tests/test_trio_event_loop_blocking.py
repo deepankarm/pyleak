@@ -5,7 +5,9 @@ import pytest
 import sniffio
 import trio
 
+from helpers import blockers
 from pyleak import EventLoopBlockError, no_event_loop_blocking
+from pyleak.utils import CallerContext
 
 
 def _assert_trio():
@@ -113,3 +115,50 @@ class TestTrioEventLoopBlockingContextManager:
         assert blocking_event.timestamp > 0.0
         blocking_stack = blocking_event.format_blocking_stack()
         assert "time.sleep(1)" in blocking_stack
+
+
+def _scoped_to_this_file():
+    return no_event_loop_blocking(
+        action="raise",
+        caller_context=CallerContext(filename=__file__, name="test", files={__file__}),
+    )
+
+
+class TestTrioScenarios:
+    @pytest.mark.trio
+    async def test_block_in_nursery_child_from_other_module(self):
+        with pytest.raises(EventLoopBlockError):
+            async with _scoped_to_this_file():
+                async with trio.open_nursery() as nursery:
+                    nursery.start_soon(blockers.async_blocker)
+                await trio.sleep(0.3)
+
+    @pytest.mark.trio
+    async def test_gil_holding_call_is_detected(self):
+        with pytest.raises(EventLoopBlockError):
+            async with no_event_loop_blocking(action="raise"):
+                await trio.sleep(0.07)
+                blockers.gil_holding_blocker()
+                await trio.sleep(0.4)
+
+    @pytest.mark.trio
+    async def test_concurrent_context_does_not_report_other_tasks_block(self):
+        results = {}
+
+        async def run(name, block):
+            try:
+                async with no_event_loop_blocking(action="raise"):
+                    await trio.sleep(0.05)
+                    if block:
+                        time.sleep(0.5)
+                    await trio.sleep(0.6)
+                results[name] = None
+            except EventLoopBlockError as e:
+                results[name] = e
+
+        async with trio.open_nursery() as nursery:
+            nursery.start_soon(run, "blocker", True)
+            nursery.start_soon(run, "bystander", False)
+
+        assert isinstance(results["blocker"], EventLoopBlockError)
+        assert results["bystander"] is None

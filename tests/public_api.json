@@ -1,0 +1,1735 @@
+{
+ "api": {
+  "no_event_loop_blocking()": {
+   "attrs": [
+    "action",
+    "caller_context",
+    "check_interval",
+    "extra_kwargs",
+    "logger",
+    "name_filter",
+    "threshold"
+   ],
+   "class": {
+    "kind": "class",
+    "members": {
+     "__aenter__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ]
+     ],
+     "__aexit__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "args",
+       "VAR_POSITIONAL",
+       null
+      ],
+      [
+       "kwargs",
+       "VAR_KEYWORD",
+       null
+      ]
+     ],
+     "__call__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "func",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ]
+     ],
+     "__enter__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ]
+     ],
+     "__exit__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "args",
+       "VAR_POSITIONAL",
+       null
+      ],
+      [
+       "kwargs",
+       "VAR_KEYWORD",
+       null
+      ]
+     ],
+     "__init__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "action",
+       "POSITIONAL_OR_KEYWORD",
+       "<LeakAction.WARN: 'warn'>"
+      ],
+      [
+       "logger",
+       "POSITIONAL_OR_KEYWORD",
+       "<Logger pyleak.eventloop (WARNING)>"
+      ],
+      [
+       "threshold",
+       "KEYWORD_ONLY",
+       "0.1"
+      ],
+      [
+       "check_interval",
+       "KEYWORD_ONLY",
+       "0.01"
+      ],
+      [
+       "caller_context",
+       "KEYWORD_ONLY",
+       "None"
+      ]
+     ]
+    }
+   },
+   "kind": "instance"
+  },
+  "no_task_leaks()": {
+   "attrs": [
+    "action",
+    "enable_creation_tracking",
+    "extra_kwargs",
+    "logger",
+    "name_filter"
+   ],
+   "class": {
+    "kind": "class",
+    "members": {
+     "__aenter__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ]
+     ],
+     "__aexit__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "exc_type",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "exc_val",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "exc_tb",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ]
+     ],
+     "__call__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "func",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ]
+     ],
+     "__enter__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ]
+     ],
+     "__init__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "action",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "name_filter",
+       "POSITIONAL_OR_KEYWORD",
+       "None"
+      ],
+      [
+       "logger",
+       "POSITIONAL_OR_KEYWORD",
+       "None"
+      ],
+      [
+       "enable_creation_tracking",
+       "POSITIONAL_OR_KEYWORD",
+       "False"
+      ]
+     ],
+     "disable_task_creation_tracking": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ]
+     ],
+     "enable_task_creation_tracking": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ]
+     ]
+    }
+   },
+   "kind": "instance"
+  },
+  "no_thread_leaks()": {
+   "attrs": [
+    "action",
+    "exclude_daemon",
+    "extra_kwargs",
+    "grace_period",
+    "logger",
+    "name_filter"
+   ],
+   "class": {
+    "kind": "class",
+    "members": {
+     "__call__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "func",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ]
+     ],
+     "__init__": [
+      [
+       "self",
+       "POSITIONAL_OR_KEYWORD",
+       null
+      ],
+      [
+       "action",
+       "POSITIONAL_OR_KEYWORD",
+       "'warn'"
+      ],
+      [
+       "name_filter",
+       "POSITIONAL_OR_KEYWORD",
+       "re.compile('^(?!asyncio_\\\\d+$).*')"
+      ],
+      [
+       "logger",
+       "POSITIONAL_OR_KEYWORD",
+       "<Logger pyleak.threads (WARNING)>"
+      ],
+      [
+       "exclude_daemon",
+       "POSITIONAL_OR_KEYWORD",
+       "True"
+      ],
+      [
+       "grace_period",
+       "POSITIONAL_OR_KEYWORD",
+       "0.1"
+      ]
+     ]
+    }
+   },
+   "kind": "instance"
+  },
+  "pyleak.DEFAULT_THREAD_NAME_FILTER": {
+   "kind": "constant",
+   "repr": "re.compile('^(?!asyncio_\\\\d+$).*')"
+  },
+  "pyleak.EventLoopBlockError": {
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "message",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "blocking_events",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "get_block_summary": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.PyleakExceptionGroup": {
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "message",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "leak_errors",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.TaskLeakError": {
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "message",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "leaked_tasks",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "get_stack_summary": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.ThreadLeakError": {
+   "kind": "class",
+   "members": {}
+  },
+  "pyleak.base.LeakAction": {
+   "enum": {
+    "CANCEL": "cancel",
+    "LOG": "log",
+    "RAISE": "raise",
+    "WARN": "warn"
+   },
+   "kind": "class",
+   "members": {
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.base.LeakError": {
+   "kind": "class",
+   "members": {}
+  },
+  "pyleak.base.PyleakExceptionGroup": {
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "message",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "leak_errors",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.base.setup_logger": {
+   "kind": "function",
+   "params": [
+    [
+     "name",
+     "POSITIONAL_OR_KEYWORD",
+     "'pyleak.utils'"
+    ]
+   ]
+  },
+  "pyleak.combined.CallerContext": {
+   "fields": [
+    "filename",
+    "name",
+    "lineno",
+    "files"
+   ],
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "filename",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "name",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "lineno",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ],
+     [
+      "files",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.combined.CombinedLeakDetector": {
+   "kind": "class",
+   "members": {
+    "__aenter__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__aexit__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_type",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_val",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_tb",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__enter__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__exit__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_type",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_val",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_tb",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "config",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "is_async",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "caller_context",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ]
+    ]
+   }
+  },
+  "pyleak.combined.DEFAULT_THREAD_NAME_FILTER": {
+   "kind": "constant",
+   "repr": "re.compile('^(?!asyncio_\\\\d+$).*')"
+  },
+  "pyleak.combined.EventLoopBlockError": {
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "message",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "blocking_events",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "get_block_summary": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.combined.PyLeakConfig": {
+   "fields": [
+    "tasks",
+    "task_action",
+    "task_name_filter",
+    "enable_task_creation_tracking",
+    "threads",
+    "thread_action",
+    "thread_name_filter",
+    "exclude_daemon_threads",
+    "blocking",
+    "blocking_action",
+    "blocking_threshold",
+    "blocking_check_interval"
+   ],
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "tasks",
+      "POSITIONAL_OR_KEYWORD",
+      "True"
+     ],
+     [
+      "task_action",
+      "POSITIONAL_OR_KEYWORD",
+      "'raise'"
+     ],
+     [
+      "task_name_filter",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ],
+     [
+      "enable_task_creation_tracking",
+      "POSITIONAL_OR_KEYWORD",
+      "False"
+     ],
+     [
+      "threads",
+      "POSITIONAL_OR_KEYWORD",
+      "True"
+     ],
+     [
+      "thread_action",
+      "POSITIONAL_OR_KEYWORD",
+      "'raise'"
+     ],
+     [
+      "thread_name_filter",
+      "POSITIONAL_OR_KEYWORD",
+      "re.compile('^(?!asyncio_\\\\d+$).*')"
+     ],
+     [
+      "exclude_daemon_threads",
+      "POSITIONAL_OR_KEYWORD",
+      "True"
+     ],
+     [
+      "blocking",
+      "POSITIONAL_OR_KEYWORD",
+      "True"
+     ],
+     [
+      "blocking_action",
+      "POSITIONAL_OR_KEYWORD",
+      "'raise'"
+     ],
+     [
+      "blocking_threshold",
+      "POSITIONAL_OR_KEYWORD",
+      "0.2"
+     ],
+     [
+      "blocking_check_interval",
+      "POSITIONAL_OR_KEYWORD",
+      "0.01"
+     ]
+    ],
+    "from_marker_args": [
+     [
+      "cls",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "marker_args",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "to_markdown_table": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.combined.PyleakExceptionGroup": {
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "message",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "leak_errors",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.combined.TaskLeakError": {
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "message",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "leaked_tasks",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "get_stack_summary": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.combined.ThreadLeakError": {
+   "kind": "class",
+   "members": {}
+  },
+  "pyleak.combined.no_event_loop_blocking": {
+   "kind": "function",
+   "params": [
+    [
+     "action",
+     "POSITIONAL_OR_KEYWORD",
+     "<LeakAction.WARN: 'warn'>"
+    ],
+    [
+     "logger",
+     "POSITIONAL_OR_KEYWORD",
+     "<Logger pyleak.eventloop (WARNING)>"
+    ],
+    [
+     "threshold",
+     "KEYWORD_ONLY",
+     "0.2"
+    ],
+    [
+     "check_interval",
+     "KEYWORD_ONLY",
+     "0.05"
+    ],
+    [
+     "caller_context",
+     "KEYWORD_ONLY",
+     "None"
+    ]
+   ]
+  },
+  "pyleak.combined.no_task_leaks": {
+   "kind": "function",
+   "params": [
+    [
+     "action",
+     "POSITIONAL_OR_KEYWORD",
+     "<LeakAction.WARN: 'warn'>"
+    ],
+    [
+     "name_filter",
+     "POSITIONAL_OR_KEYWORD",
+     "None"
+    ],
+    [
+     "logger",
+     "POSITIONAL_OR_KEYWORD",
+     "<Logger pyleak.tasks (WARNING)>"
+    ],
+    [
+     "enable_creation_tracking",
+     "KEYWORD_ONLY",
+     "False"
+    ]
+   ]
+  },
+  "pyleak.combined.no_thread_leaks": {
+   "kind": "function",
+   "params": [
+    [
+     "action",
+     "POSITIONAL_OR_KEYWORD",
+     "'warn'"
+    ],
+    [
+     "name_filter",
+     "POSITIONAL_OR_KEYWORD",
+     "re.compile('^(?!asyncio_\\\\d+$).*')"
+    ],
+    [
+     "logger",
+     "POSITIONAL_OR_KEYWORD",
+     "<Logger pyleak.threads (WARNING)>"
+    ],
+    [
+     "exclude_daemon",
+     "POSITIONAL_OR_KEYWORD",
+     "True"
+    ],
+    [
+     "grace_period",
+     "POSITIONAL_OR_KEYWORD",
+     "0.1"
+    ]
+   ]
+  },
+  "pyleak.eventloop.CallerContext": {
+   "fields": [
+    "filename",
+    "name",
+    "lineno",
+    "files"
+   ],
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "filename",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "name",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "lineno",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ],
+     [
+      "files",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.eventloop.EventLoopBlock": {
+   "fields": [
+    "block_id",
+    "duration",
+    "threshold",
+    "timestamp",
+    "blocking_stack"
+   ],
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "block_id",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "duration",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "threshold",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "timestamp",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "blocking_stack",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "format_blocking_stack": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.eventloop.EventLoopBlockError": {
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "message",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "blocking_events",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "get_block_summary": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.eventloop.LeakAction": {
+   "enum": {
+    "CANCEL": "cancel",
+    "LOG": "log",
+    "RAISE": "raise",
+    "WARN": "warn"
+   },
+   "kind": "class",
+   "members": {
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.eventloop.LeakError": {
+   "kind": "class",
+   "members": {}
+  },
+  "pyleak.eventloop.find_my_caller": {
+   "kind": "function",
+   "params": [
+    [
+     "ignore_frames",
+     "POSITIONAL_OR_KEYWORD",
+     "2"
+    ]
+   ]
+  },
+  "pyleak.eventloop.no_event_loop_blocking": {
+   "kind": "function",
+   "params": [
+    [
+     "action",
+     "POSITIONAL_OR_KEYWORD",
+     "<LeakAction.WARN: 'warn'>"
+    ],
+    [
+     "logger",
+     "POSITIONAL_OR_KEYWORD",
+     "<Logger pyleak.eventloop (WARNING)>"
+    ],
+    [
+     "threshold",
+     "KEYWORD_ONLY",
+     "0.2"
+    ],
+    [
+     "check_interval",
+     "KEYWORD_ONLY",
+     "0.05"
+    ],
+    [
+     "caller_context",
+     "KEYWORD_ONLY",
+     "None"
+    ]
+   ]
+  },
+  "pyleak.eventloop.setup_logger": {
+   "kind": "function",
+   "params": [
+    [
+     "name",
+     "POSITIONAL_OR_KEYWORD",
+     "'pyleak.utils'"
+    ]
+   ]
+  },
+  "pyleak.no_event_loop_blocking": {
+   "kind": "function",
+   "params": [
+    [
+     "action",
+     "POSITIONAL_OR_KEYWORD",
+     "<LeakAction.WARN: 'warn'>"
+    ],
+    [
+     "logger",
+     "POSITIONAL_OR_KEYWORD",
+     "<Logger pyleak.eventloop (WARNING)>"
+    ],
+    [
+     "threshold",
+     "KEYWORD_ONLY",
+     "0.2"
+    ],
+    [
+     "check_interval",
+     "KEYWORD_ONLY",
+     "0.05"
+    ],
+    [
+     "caller_context",
+     "KEYWORD_ONLY",
+     "None"
+    ]
+   ]
+  },
+  "pyleak.no_task_leaks": {
+   "kind": "function",
+   "params": [
+    [
+     "action",
+     "POSITIONAL_OR_KEYWORD",
+     "<LeakAction.WARN: 'warn'>"
+    ],
+    [
+     "name_filter",
+     "POSITIONAL_OR_KEYWORD",
+     "None"
+    ],
+    [
+     "logger",
+     "POSITIONAL_OR_KEYWORD",
+     "<Logger pyleak.tasks (WARNING)>"
+    ],
+    [
+     "enable_creation_tracking",
+     "KEYWORD_ONLY",
+     "False"
+    ]
+   ]
+  },
+  "pyleak.no_thread_leaks": {
+   "kind": "function",
+   "params": [
+    [
+     "action",
+     "POSITIONAL_OR_KEYWORD",
+     "'warn'"
+    ],
+    [
+     "name_filter",
+     "POSITIONAL_OR_KEYWORD",
+     "re.compile('^(?!asyncio_\\\\d+$).*')"
+    ],
+    [
+     "logger",
+     "POSITIONAL_OR_KEYWORD",
+     "<Logger pyleak.threads (WARNING)>"
+    ],
+    [
+     "exclude_daemon",
+     "POSITIONAL_OR_KEYWORD",
+     "True"
+    ],
+    [
+     "grace_period",
+     "POSITIONAL_OR_KEYWORD",
+     "0.1"
+    ]
+   ]
+  },
+  "pyleak.pytest_plugin.CallerContext": {
+   "fields": [
+    "filename",
+    "name",
+    "lineno",
+    "files"
+   ],
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "filename",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "name",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "lineno",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ],
+     [
+      "files",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.pytest_plugin.CombinedLeakDetector": {
+   "kind": "class",
+   "members": {
+    "__aenter__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__aexit__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_type",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_val",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_tb",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__enter__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__exit__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_type",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_val",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "exc_tb",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "config",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "is_async",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "caller_context",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ]
+    ]
+   }
+  },
+  "pyleak.pytest_plugin.PyLeakConfig": {
+   "fields": [
+    "tasks",
+    "task_action",
+    "task_name_filter",
+    "enable_task_creation_tracking",
+    "threads",
+    "thread_action",
+    "thread_name_filter",
+    "exclude_daemon_threads",
+    "blocking",
+    "blocking_action",
+    "blocking_threshold",
+    "blocking_check_interval"
+   ],
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "tasks",
+      "POSITIONAL_OR_KEYWORD",
+      "True"
+     ],
+     [
+      "task_action",
+      "POSITIONAL_OR_KEYWORD",
+      "'raise'"
+     ],
+     [
+      "task_name_filter",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ],
+     [
+      "enable_task_creation_tracking",
+      "POSITIONAL_OR_KEYWORD",
+      "False"
+     ],
+     [
+      "threads",
+      "POSITIONAL_OR_KEYWORD",
+      "True"
+     ],
+     [
+      "thread_action",
+      "POSITIONAL_OR_KEYWORD",
+      "'raise'"
+     ],
+     [
+      "thread_name_filter",
+      "POSITIONAL_OR_KEYWORD",
+      "re.compile('^(?!asyncio_\\\\d+$).*')"
+     ],
+     [
+      "exclude_daemon_threads",
+      "POSITIONAL_OR_KEYWORD",
+      "True"
+     ],
+     [
+      "blocking",
+      "POSITIONAL_OR_KEYWORD",
+      "True"
+     ],
+     [
+      "blocking_action",
+      "POSITIONAL_OR_KEYWORD",
+      "'raise'"
+     ],
+     [
+      "blocking_threshold",
+      "POSITIONAL_OR_KEYWORD",
+      "0.2"
+     ],
+     [
+      "blocking_check_interval",
+      "POSITIONAL_OR_KEYWORD",
+      "0.01"
+     ]
+    ],
+    "from_marker_args": [
+     [
+      "cls",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "marker_args",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "to_markdown_table": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.pytest_plugin.pytest_runtest_call": {
+   "kind": "function",
+   "params": [
+    [
+     "item",
+     "POSITIONAL_OR_KEYWORD",
+     null
+    ]
+   ]
+  },
+  "pyleak.pytest_plugin.should_monitor_test": {
+   "kind": "function",
+   "params": [
+    [
+     "item",
+     "POSITIONAL_OR_KEYWORD",
+     null
+    ]
+   ]
+  },
+  "pyleak.tasks.LeakAction": {
+   "enum": {
+    "CANCEL": "cancel",
+    "LOG": "log",
+    "RAISE": "raise",
+    "WARN": "warn"
+   },
+   "kind": "class",
+   "members": {
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.tasks.LeakError": {
+   "kind": "class",
+   "members": {}
+  },
+  "pyleak.tasks.LeakedTask": {
+   "fields": [
+    "task_id",
+    "name",
+    "state",
+    "current_stack",
+    "creation_stack",
+    "task_ref"
+   ],
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "task_id",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "name",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "state",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "current_stack",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ],
+     [
+      "creation_stack",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ],
+     [
+      "task_ref",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "format_creation_stack": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "format_current_stack": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "from_task": [
+     [
+      "cls",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "task",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.tasks.TaskLeakError": {
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "message",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "leaked_tasks",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ],
+    "get_stack_summary": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.tasks.TaskState": {
+   "enum": {
+    "CANCELLED": "cancelled",
+    "DONE": "done",
+    "RUNNING": "running"
+   },
+   "kind": "class",
+   "members": {
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.tasks.no_task_leaks": {
+   "kind": "function",
+   "params": [
+    [
+     "action",
+     "POSITIONAL_OR_KEYWORD",
+     "<LeakAction.WARN: 'warn'>"
+    ],
+    [
+     "name_filter",
+     "POSITIONAL_OR_KEYWORD",
+     "None"
+    ],
+    [
+     "logger",
+     "POSITIONAL_OR_KEYWORD",
+     "<Logger pyleak.tasks (WARNING)>"
+    ],
+    [
+     "enable_creation_tracking",
+     "KEYWORD_ONLY",
+     "False"
+    ]
+   ]
+  },
+  "pyleak.tasks.setup_logger": {
+   "kind": "function",
+   "params": [
+    [
+     "name",
+     "POSITIONAL_OR_KEYWORD",
+     "'pyleak.utils'"
+    ]
+   ]
+  },
+  "pyleak.threads.DEFAULT_THREAD_NAME_FILTER": {
+   "kind": "constant",
+   "repr": "re.compile('^(?!asyncio_\\\\d+$).*')"
+  },
+  "pyleak.threads.LeakAction": {
+   "enum": {
+    "CANCEL": "cancel",
+    "LOG": "log",
+    "RAISE": "raise",
+    "WARN": "warn"
+   },
+   "kind": "class",
+   "members": {
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.threads.LeakError": {
+   "kind": "class",
+   "members": {}
+  },
+  "pyleak.threads.ThreadLeakError": {
+   "kind": "class",
+   "members": {}
+  },
+  "pyleak.threads.no_thread_leaks": {
+   "kind": "function",
+   "params": [
+    [
+     "action",
+     "POSITIONAL_OR_KEYWORD",
+     "'warn'"
+    ],
+    [
+     "name_filter",
+     "POSITIONAL_OR_KEYWORD",
+     "re.compile('^(?!asyncio_\\\\d+$).*')"
+    ],
+    [
+     "logger",
+     "POSITIONAL_OR_KEYWORD",
+     "<Logger pyleak.threads (WARNING)>"
+    ],
+    [
+     "exclude_daemon",
+     "POSITIONAL_OR_KEYWORD",
+     "True"
+    ],
+    [
+     "grace_period",
+     "POSITIONAL_OR_KEYWORD",
+     "0.1"
+    ]
+   ]
+  },
+  "pyleak.threads.setup_logger": {
+   "kind": "function",
+   "params": [
+    [
+     "name",
+     "POSITIONAL_OR_KEYWORD",
+     "'pyleak.utils'"
+    ]
+   ]
+  },
+  "pyleak.utils.CallerContext": {
+   "fields": [
+    "filename",
+    "name",
+    "lineno",
+    "files"
+   ],
+   "kind": "class",
+   "members": {
+    "__init__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "filename",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "name",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ],
+     [
+      "lineno",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ],
+     [
+      "files",
+      "POSITIONAL_OR_KEYWORD",
+      "None"
+     ]
+    ],
+    "__str__": [
+     [
+      "self",
+      "POSITIONAL_OR_KEYWORD",
+      null
+     ]
+    ]
+   }
+  },
+  "pyleak.utils.find_my_caller": {
+   "kind": "function",
+   "params": [
+    [
+     "ignore_frames",
+     "POSITIONAL_OR_KEYWORD",
+     "2"
+    ]
+   ]
+  },
+  "pyleak.utils.setup_logger": {
+   "kind": "function",
+   "params": [
+    [
+     "name",
+     "POSITIONAL_OR_KEYWORD",
+     "'pyleak.utils'"
+    ]
+   ]
+  }
+ },
+ "version": "0.2.0"
+}
