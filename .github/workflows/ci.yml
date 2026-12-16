@@ -26,6 +26,8 @@ jobs:
       UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags, for the last release's tests
       - name: Install uv and set the python version
         uses: astral-sh/setup-uv@v5
         with:
@@ -34,3 +36,12 @@ jobs:
         run: uv sync
       - name: Run tests
         run: uv run pytest -svv
+      - name: Run the last release's tests against this code
+        run: |
+          tag=$(git describe --tags --abbrev=0)
+          echo "Running the tests of $tag"
+          baseline="$RUNNER_TEMP/baseline"
+          mkdir -p "$baseline"
+          git archive "$tag" tests pyproject.toml | tar -x -C "$baseline"
+          cd "$baseline"
+          uv run --project "$GITHUB_WORKSPACE" pytest -v -c pyproject.toml tests
