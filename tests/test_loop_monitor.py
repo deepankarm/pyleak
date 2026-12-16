@@ -1,8 +1,10 @@
 import asyncio
+import gc
 import os
 import sysconfig
 import time
 
+import pytest
 from helpers import blockers
 from pyleak import EventLoopBlockError, no_event_loop_blocking
 from pyleak._loop_monitor import is_stdlib
@@ -90,3 +92,37 @@ def test_gil_block_right_after_loop_resumes_is_reported():
         raise AssertionError("GIL block right after the loop resumed was not reported")
     finally:
         loop.close()
+
+
+def _gc_pause_and_threshold():
+    """A heap whose full collection clearly exceeds the returned threshold."""
+    heap = [[i] for i in range(2_000_000)]
+    start = time.perf_counter()
+    gc.collect()
+    pause = time.perf_counter() - start
+    return heap, max(pause / 3, 0.005)
+
+
+@pytest.mark.asyncio
+async def test_garbage_collection_pause_is_not_a_block():
+    heap, threshold = _gc_pause_and_threshold()
+    async with no_event_loop_blocking(action="raise", threshold=threshold):
+        await asyncio.sleep(0.05)
+        gc.collect()
+        await asyncio.sleep(0.05)
+    del heap
+
+
+@pytest.mark.asyncio
+async def test_block_around_garbage_collection_is_reported():
+    heap, threshold = _gc_pause_and_threshold()
+    with pytest.raises(EventLoopBlockError) as exc_info:
+        async with no_event_loop_blocking(action="raise", threshold=threshold):
+            await asyncio.sleep(0.05)
+            time.sleep(threshold * 3)
+            gc.collect()
+            await asyncio.sleep(0.05)
+    del heap
+    duration = exc_info.value.blocking_events[0].duration
+    # the collection (about 3 thresholds) is not counted
+    assert threshold * 2.5 <= duration < threshold * 5

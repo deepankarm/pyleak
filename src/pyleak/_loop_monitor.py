@@ -8,7 +8,9 @@ threshold and attribution to the stalls the monitor reports.
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextvars
+import gc
 import itertools
 import logging
 import os
@@ -166,6 +168,61 @@ class Stall:
         return None, owners
 
 
+class GcPauses:
+    """Recent garbage collection pauses, recorded while any monitor runs.
+
+    A collection holds the GIL, so it stalls the loop no matter which thread
+    triggered it. Those stalls aren't caused by the code being monitored.
+    """
+
+    def __init__(self):
+        self.pauses: collections.deque = collections.deque(maxlen=1024)
+        self._started: Optional[float] = None
+        self._users = 0
+        self._lock = threading.Lock()
+
+    def _callback(self, phase: str, info: dict) -> None:
+        if phase == "start":
+            self._started = time.perf_counter()
+        elif self._started is not None:
+            self.pauses.append((self._started, time.perf_counter()))
+            self._started = None
+
+    def acquire(self) -> None:
+        with self._lock:
+            self._users += 1
+            if self._users == 1:
+                gc.callbacks.append(self._callback)
+
+    def release(self) -> None:
+        with self._lock:
+            self._users -= 1
+            if self._users == 0:
+                if self._callback in gc.callbacks:
+                    gc.callbacks.remove(self._callback)
+                self.pauses.clear()
+                self._started = None
+
+    def time_within(self, start: float, end: float) -> float:
+        """Total collection time between `start` and `end`."""
+        for _ in range(3):
+            try:
+                pauses = tuple(self.pauses)
+                break
+            except RuntimeError:  # appended to by a collection mid-copy
+                continue
+        else:
+            return 0.0
+        return sum(
+            max(0.0, min(stop, end) - max(begin, start))
+            for begin, stop in pauses
+            if stop > start
+        )
+
+
+gc_pauses = GcPauses()
+
+
 class LoopMonitor:
     _monitors: dict = {}
     _monitors_lock = threading.Lock()
@@ -206,6 +263,7 @@ class LoopMonitor:
         self.trio_token = None
         self.trio_cancel_scope = None
         self.thread: Optional[threading.Thread] = None
+        self._tracking_gc = False
 
     def _add(self, scope) -> None:
         self.scopes.append(scope)
@@ -246,6 +304,8 @@ class LoopMonitor:
 
     def _start(self) -> None:
         self.running = True
+        gc_pauses.acquire()
+        self._tracking_gc = True
         self.due = time.perf_counter() + self.tick
         if self.async_library == "trio":
             import trio
@@ -272,6 +332,9 @@ class LoopMonitor:
             self.thread.join(timeout=1.0)
 
     def _forget(self) -> None:
+        if self._tracking_gc:
+            self._tracking_gc = False
+            gc_pauses.release()
         with self._monitors_lock:
             if self._monitors.get(self.key) is self:
                 del self._monitors[self.key]

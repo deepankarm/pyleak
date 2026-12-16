@@ -27,6 +27,7 @@ from pyleak._loop_monitor import (
     LoopMonitor,
     Stall,
     active_scopes,
+    gc_pauses,
     is_pyleak,
     is_stdlib,
     new_scope_token,
@@ -236,7 +237,7 @@ class _EventLoopBlockDetector(_BaseLeakDetector):
         # Only the part of the stall after this scope was entered, and after the
         # loop was last seen stopped, counts.
         started = max(due, self._since, stall.paused_seen_at or due)
-        lag = now - started
+        lag = now - started - gc_pauses.time_within(started, now)
         if lag <= self.threshold:
             return
         try:

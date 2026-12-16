@@ -321,7 +321,7 @@ A block is any stretch longer than `threshold` during which the event loop could
 - blocks in code started inside the scope: the code itself, and tasks, callbacks and task groups it starts (`create_task`, `gather`, `call_soon`, `asyncio.TaskGroup`, anyio and trio task groups, FastAPI middleware and streaming responses)
 - blocks in code started outside any scope, when the blocking stack passes through the files that entered the scope
 
-Blocks that belong to another scope on the same loop are left to that scope, so concurrent scopes don't report each other's blocks. Time while the loop is not running (for example between `run_until_complete` calls) is not counted as blocking.
+Blocks that belong to another scope on the same loop are left to that scope, so concurrent scopes don't report each other's blocks. Time while the loop is not running (for example between `run_until_complete` calls) is not counted as blocking. Neither are garbage collection pauses: they stall the loop, but aren't caused by the code in the scope.
 
 C code that holds the GIL (for example large `json.loads`, pydantic validation or a slow regex) also blocks the loop, even when run with `asyncio.to_thread`. These blocks are reported with their duration, but without a stack, because no stack can be sampled while the GIL is held.
 
