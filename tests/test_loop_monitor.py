@@ -114,6 +114,17 @@ async def test_garbage_collection_pause_is_not_a_block():
 
 
 @pytest.mark.asyncio
+async def test_garbage_collection_in_another_thread_is_not_a_block():
+    heap, threshold = _gc_pause_and_threshold()
+    async with no_event_loop_blocking(action="raise", threshold=threshold):
+        await asyncio.sleep(0.05)
+        for _ in range(5):
+            await asyncio.get_running_loop().run_in_executor(None, gc.collect)
+            await asyncio.sleep(0.02)
+    del heap
+
+
+@pytest.mark.asyncio
 async def test_block_around_garbage_collection_is_reported():
     heap, threshold = _gc_pause_and_threshold()
     with pytest.raises(EventLoopBlockError) as exc_info:

@@ -192,6 +192,7 @@ class GcPauses:
         with self._lock:
             self._users += 1
             if self._users == 1:
+                self._started = None
                 gc.callbacks.append(self._callback)
 
     def release(self) -> None:
@@ -201,18 +202,22 @@ class GcPauses:
                 if self._callback in gc.callbacks:
                     gc.callbacks.remove(self._callback)
                 self.pauses.clear()
-                self._started = None
 
     def time_within(self, start: float, end: float) -> float:
         """Total collection time between `start` and `end`."""
+        # Read before `pauses`, so a collection finishing in between isn't missed.
+        # After one in another thread, the loop can run before it is recorded.
+        unfinished = self._started
         for _ in range(3):
             try:
-                pauses = tuple(self.pauses)
+                pauses = list(self.pauses)
                 break
             except RuntimeError:  # appended to by a collection mid-copy
                 continue
         else:
             return 0.0
+        if unfinished is not None and all(begin != unfinished for begin, _ in pauses):
+            pauses.append((unfinished, end))
         return sum(
             max(0.0, min(stop, end) - max(begin, start))
             for begin, stop in pauses
